@@ -1,0 +1,42 @@
+name: Validate NSS certificate aliases
+on:
+  push:
+    branches: [codex/nss-validation]
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v4
+      - name: Install NSS tools
+        run: sudo apt-get update && sudo apt-get install -y libnss3-tools
+      - run: pnpm --filter portless install --frozen-lockfile
+      - name: Verify regressions on unchanged base
+        shell: bash
+        run: |
+          git show 3c0b980c9122a5dd987aa1fc35cb775a0952b0a4:packages/portless/src/certs.ts > packages/portless/src/certs.ts
+          set +e
+          pnpm --filter portless exec vitest run src/certs.test.ts -t 'NSS nickname|certificate alias with real NSS' --reporter=json --outputFile="$RUNNER_TEMP/baseline.json" > "$RUNNER_TEMP/baseline.log" 2>&1
+          status=$?
+          set -e
+          git restore --source HEAD -- packages/portless/src/certs.ts
+          cat "$RUNNER_TEMP/baseline.log"
+          test "$status" -ne 0
+          node --input-type=module -e 'import fs from "node:fs"; import assert from "node:assert/strict"; const r=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/baseline.json", "utf8")); assert.equal(r.numFailedTests,4); assert.equal(r.numPassedTests,0); console.log("All four alias regressions fail on the unchanged base");'
+      - run: pnpm --filter portless build
+      - run: pnpm --filter portless type-check
+      - run: pnpm --filter portless type-check:tsc
+      - run: pnpm --filter portless lint
+      - name: Check formatting
+        run: pnpm exec prettier --check README.md skills/portless/SKILL.md packages/portless/src/certs.ts packages/portless/src/certs.test.ts packages/portless/src/cli.ts packages/portless/src/mcp.ts
+      - name: Run Portless tests with real NSS tools
+        run: pnpm --filter portless exec vitest run --maxWorkers=2
