@@ -38,5 +38,7 @@ jobs:
       - run: pnpm --filter portless lint
       - name: Check formatting
         run: pnpm exec prettier --check README.md skills/portless/SKILL.md packages/portless/src/certs.ts packages/portless/src/certs.test.ts packages/portless/src/cli.ts packages/portless/src/mcp.ts
+      - name: Verify certificate tests with real NSS tools
+        run: pnpm --filter portless exec vitest run src/certs.test.ts -t 'NSS|certutil' --maxWorkers=2
       - name: Run Portless tests with real NSS tools
-        run: pnpm --filter portless exec vitest run --maxWorkers=2
+        run: pnpm --filter portless exec vitest run --maxWorkers=4
